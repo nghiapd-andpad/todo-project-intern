@@ -33,7 +33,7 @@ func TestEmailConsumer_Handle(t *testing.T) {
 		emailSent := false
 		emailSender := &mockEmailSender{
 			sendFn: func(ctx context.Context, to, subject, content string) error {
-				assert.Equal(t, "wrong@example.com", to)
+				assert.Equal(t, "john@example.com", to)
 				assert.Equal(t, "Hello Subject", subject)
 				assert.Equal(t, "Hello Content", content)
 				emailSent = true
