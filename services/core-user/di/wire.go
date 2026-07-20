@@ -87,7 +87,6 @@ func InitializeWorker(cfg *config.Config) (*WorkerApp, func(), error) {
 		wire.Bind(new(gateway.UserQueriesGateway), new(*persistence.UserQueriesGateway)),
 		wire.Bind(new(gateway.ProcessedEventGateway), new(*persistence.ProcessedEventGateway)),
 
-
 		// Email Sender
 		email.NewSMTPEmailSender,
 		wire.Bind(new(gateway.EmailSender), new(*email.SMTPEmailSender)),
