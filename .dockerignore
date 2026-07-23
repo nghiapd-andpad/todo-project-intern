@@ -1,0 +1,13 @@
+.git
+.github
+.idea
+.env
+**/.env
+**/.env.*
+**/coverage.out
+**/coverage.html
+docs
+scripts
+services/core-todo/database
+services/core-user/database
+**/*_test.go

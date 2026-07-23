@@ -1,0 +1,7 @@
+# -*- mode: ruby -*-
+# vi: set ft=ruby :
+
+require_relative 'users.schema'
+require_relative 'notifications.schema'
+require_relative 'outbox_events.schema'
+require_relative 'processed_events.schema'

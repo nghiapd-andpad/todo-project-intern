@@ -1,0 +1,249 @@
+name: todo-project
+
+services:
+  core-todo-database:
+    image: mysql:8.0.28
+    platform: linux/amd64
+    environment:
+      MYSQL_ROOT_PASSWORD: ${TODO_DB_PASSWORD:?TODO_DB_PASSWORD is required}
+      MYSQL_DATABASE: ${TODO_DB_NAME:?TODO_DB_NAME is required}
+      TZ: ${TZ:?TZ is required}
+    volumes:
+      - ./services/core-todo/database/docker/my.cnf:/etc/mysql/conf.d/my.cnf:ro
+      - ./services/core-todo/database/docker/sqls:/docker-entrypoint-initdb.d:ro
+      - core_todo_mysql_data:/var/lib/mysql
+    ports:
+      - "${TODO_DB_HOST_PORT:?TODO_DB_HOST_PORT is required}:3306"
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p\"$${MYSQL_ROOT_PASSWORD}\""]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 20s
+
+  core-user-database:
+    image: mysql:8.0.28
+    platform: linux/amd64
+    environment:
+      MYSQL_ROOT_PASSWORD: ${USER_DB_PASSWORD:?USER_DB_PASSWORD is required}
+      MYSQL_DATABASE: ${USER_DB_NAME:?USER_DB_NAME is required}
+      TZ: ${TZ:?TZ is required}
+    volumes:
+      - core_user_mysql_data:/var/lib/mysql
+    ports:
+      - "${USER_DB_HOST_PORT:?USER_DB_HOST_PORT is required}:3306"
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p\"$${MYSQL_ROOT_PASSWORD}\""]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 20s
+
+  redis:
+    image: redis:7.4-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  rabbitmq:
+    image: rabbitmq:4.1-management-alpine
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:?RABBITMQ_USER is required}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?RABBITMQ_PASSWORD is required}
+    ports:
+      - "${RABBITMQ_MANAGEMENT_HOST_PORT:?RABBITMQ_MANAGEMENT_HOST_PORT is required}:15672"
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+
+  core-todo-migrator:
+    build:
+      context: ./services/core-todo
+      dockerfile: database/docker/Dockerfile
+    depends_on:
+      core-todo-database:
+        condition: service_healthy
+    environment:
+      DB_HOST: ${TODO_DB_HOST:?TODO_DB_HOST is required}
+      DB_USER: ${TODO_DB_USER:?TODO_DB_USER is required}
+      DB_PASSWORD: ${TODO_DB_PASSWORD:?TODO_DB_PASSWORD is required}
+      DB_NAME: ${TODO_DB_NAME:?TODO_DB_NAME is required}
+      DB_TEST_NAME: ${TODO_DB_TEST_NAME:?TODO_DB_TEST_NAME is required}
+    command:
+      - ridgepole
+      - --config
+      - database/config/ridgepole.yaml
+      - -E
+      - local
+      - --apply
+      - -f
+      - database/schemas/Schemafile
+    restart: "no"
+
+  core-user-migrator:
+    build:
+      context: ./services/core-user
+      dockerfile: database/docker/Dockerfile
+    depends_on:
+      core-user-database:
+        condition: service_healthy
+    environment:
+      DB_HOST: ${USER_DB_HOST:?USER_DB_HOST is required}
+      DB_USER: ${USER_DB_USER:?USER_DB_USER is required}
+      DB_PASSWORD: ${USER_DB_PASSWORD:?USER_DB_PASSWORD is required}
+      DB_NAME: ${USER_DB_NAME:?USER_DB_NAME is required}
+    command:
+      - ridgepole
+      - --config
+      - database/config/ridgepole.yaml
+      - -E
+      - local
+      - --apply
+      - -f
+      - database/schemas/Schemafile
+    restart: "no"
+
+  core-todo-server:
+    image: todo-project/core-todo:local
+    build:
+      context: .
+      dockerfile: services/core-todo/Dockerfile
+    command: ["/app/server"]
+    environment:
+      APP_ENV: ${APP_ENV:?APP_ENV is required}
+      SERVER_PORT: ${TODO_GRPC_PORT:?TODO_GRPC_PORT is required}
+      DB_HOST: ${TODO_DB_HOST:?TODO_DB_HOST is required}
+      DB_PORT: ${TODO_DB_PORT:?TODO_DB_PORT is required}
+      DB_USER: ${TODO_DB_USER:?TODO_DB_USER is required}
+      DB_PASSWORD: ${TODO_DB_PASSWORD:?TODO_DB_PASSWORD is required}
+      DB_NAME: ${TODO_DB_NAME:?TODO_DB_NAME is required}
+      LOG_LEVEL: ${LOG_LEVEL:?LOG_LEVEL is required}
+      LOG_FORMAT: ${LOG_FORMAT:?LOG_FORMAT is required}
+    depends_on:
+      core-todo-migrator:
+        condition: service_completed_successfully
+    ports:
+      - "${TODO_GRPC_PORT:?TODO_GRPC_PORT is required}:${TODO_GRPC_PORT}"
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z 127.0.0.1 \"$${SERVER_PORT}\""]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  core-user-server:
+    image: todo-project/core-user:local
+    build:
+      context: .
+      dockerfile: services/core-user/Dockerfile
+    command: ["/app/server"]
+    environment:
+      APP_ENV: ${APP_ENV:?APP_ENV is required}
+      SERVER_PORT: ${USER_GRPC_PORT:?USER_GRPC_PORT is required}
+      DB_HOST: ${USER_DB_HOST:?USER_DB_HOST is required}
+      DB_PORT: ${USER_DB_PORT:?USER_DB_PORT is required}
+      DB_USER: ${USER_DB_USER:?USER_DB_USER is required}
+      DB_PASSWORD: ${USER_DB_PASSWORD:?USER_DB_PASSWORD is required}
+      DB_NAME: ${USER_DB_NAME:?USER_DB_NAME is required}
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required}
+      LOG_LEVEL: ${LOG_LEVEL:?LOG_LEVEL is required}
+      LOG_FORMAT: ${LOG_FORMAT:?LOG_FORMAT is required}
+    depends_on:
+      core-user-migrator:
+        condition: service_completed_successfully
+    ports:
+      - "${USER_GRPC_PORT:?USER_GRPC_PORT is required}:${USER_GRPC_PORT}"
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z 127.0.0.1 \"$${SERVER_PORT}\""]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  core-todo-worker:
+    image: todo-project/core-todo:local
+    command: ["/app/worker"]
+    environment:
+      APP_ENV: ${APP_ENV:?APP_ENV is required}
+      DB_HOST: ${TODO_DB_HOST:?TODO_DB_HOST is required}
+      DB_PORT: ${TODO_DB_PORT:?TODO_DB_PORT is required}
+      DB_USER: ${TODO_DB_USER:?TODO_DB_USER is required}
+      DB_PASSWORD: ${TODO_DB_PASSWORD:?TODO_DB_PASSWORD is required}
+      DB_NAME: ${TODO_DB_NAME:?TODO_DB_NAME is required}
+      REDIS_HOST: ${REDIS_HOST:?REDIS_HOST is required}
+      REDIS_PORT: ${REDIS_PORT:?REDIS_PORT is required}
+      RABBITMQ_HOST: ${RABBITMQ_HOST:?RABBITMQ_HOST is required}
+      RABBITMQ_PORT: ${RABBITMQ_PORT:?RABBITMQ_PORT is required}
+      RABBITMQ_USER: ${RABBITMQ_USER:?RABBITMQ_USER is required}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?RABBITMQ_PASSWORD is required}
+      SCHEDULER_ENABLED: ${SCHEDULER_ENABLED:?SCHEDULER_ENABLED is required}
+      LOG_LEVEL: ${LOG_LEVEL:?LOG_LEVEL is required}
+      LOG_FORMAT: ${LOG_FORMAT:?LOG_FORMAT is required}
+    depends_on:
+      core-todo-server:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    restart: unless-stopped
+
+  core-user-worker:
+    image: todo-project/core-user:local
+    command: ["/app/worker"]
+    environment:
+      APP_ENV: ${APP_ENV:?APP_ENV is required}
+      DB_HOST: ${USER_DB_HOST:?USER_DB_HOST is required}
+      DB_PORT: ${USER_DB_PORT:?USER_DB_PORT is required}
+      DB_USER: ${USER_DB_USER:?USER_DB_USER is required}
+      DB_PASSWORD: ${USER_DB_PASSWORD:?USER_DB_PASSWORD is required}
+      DB_NAME: ${USER_DB_NAME:?USER_DB_NAME is required}
+      RABBITMQ_HOST: ${RABBITMQ_HOST:?RABBITMQ_HOST is required}
+      RABBITMQ_PORT: ${RABBITMQ_PORT:?RABBITMQ_PORT is required}
+      RABBITMQ_USER: ${RABBITMQ_USER:?RABBITMQ_USER is required}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?RABBITMQ_PASSWORD is required}
+      SCHEDULER_ENABLED: ${SCHEDULER_ENABLED:?SCHEDULER_ENABLED is required}
+      SMTP_HOST: ${SMTP_HOST:?SMTP_HOST is required}
+      SMTP_PORT: ${SMTP_PORT:?SMTP_PORT is required}
+      LOG_LEVEL: ${LOG_LEVEL:?LOG_LEVEL is required}
+      LOG_FORMAT: ${LOG_FORMAT:?LOG_FORMAT is required}
+    depends_on:
+      core-user-server:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    restart: unless-stopped
+
+  bff-web:
+    image: todo-project/bff-web:local
+    build:
+      context: .
+      dockerfile: services/bff-web/Dockerfile
+    environment:
+      APP_ENV: ${APP_ENV:?APP_ENV is required}
+      SERVER_PORT: ${BFF_PORT:?BFF_PORT is required}
+      TODO_SERVICE_ADDR: core-todo-server:${TODO_GRPC_PORT:?TODO_GRPC_PORT is required}
+      USER_SERVICE_ADDR: core-user-server:${USER_GRPC_PORT:?USER_GRPC_PORT is required}
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required}
+    depends_on:
+      core-todo-server:
+        condition: service_healthy
+      core-user-server:
+        condition: service_healthy
+    ports:
+      - "${BFF_PORT:?BFF_PORT is required}:${BFF_PORT}"
+    healthcheck:
+      test: ["CMD-SHELL", "wget --quiet --spider \"http://127.0.0.1:$${SERVER_PORT}/\""]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+volumes:
+  core_todo_mysql_data:
+  core_user_mysql_data:

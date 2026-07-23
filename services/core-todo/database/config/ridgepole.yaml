@@ -1,14 +1,14 @@
 ---
 local:
   adapter: mysql2
-  host: core-todo-database
-  username: root
-  password: root
-  database: todo_db
+  host: <%= ENV.fetch('DB_HOST') %>
+  username: <%= ENV.fetch('DB_USER') %>
+  password: <%= ENV.fetch('DB_PASSWORD') %>
+  database: <%= ENV.fetch('DB_NAME') %>
 
 test:
   adapter: mysql2
-  host: core-todo-database
-  username: root
-  password: root
-  database: todo_test
+  host: <%= ENV.fetch('DB_HOST') %>
+  username: <%= ENV.fetch('DB_USER') %>
+  password: <%= ENV.fetch('DB_PASSWORD') %>
+  database: <%= ENV.fetch('DB_TEST_NAME') %>
