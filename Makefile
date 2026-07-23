@@ -1,4 +1,4 @@
-.PHONY: proto
+.PHONY: proto docker-build docker-up docker-down docker-reset docker-ps docker-logs
 
 CORE_TODO_DIR := services/core-todo
 CORE_TODO_COMPOSE := cd $(CORE_TODO_DIR) && docker compose --profile db
@@ -114,3 +114,21 @@ core-todo-migrate-create:
 
 core-todo-rabbitmq-logs:
 	$(CORE_TODO_COMPOSE) logs -f core-todo-rabbitmq
+
+docker-build:
+	docker compose build
+
+docker-up:
+	docker compose up -d --build
+
+docker-down:
+	docker compose down
+
+docker-reset:
+	docker compose down -v
+
+docker-ps:
+	docker compose ps --all
+
+docker-logs:
+	docker compose logs -f --tail=100

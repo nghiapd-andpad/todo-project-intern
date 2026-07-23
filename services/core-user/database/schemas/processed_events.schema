@@ -1,0 +1,8 @@
+# -*- mode: ruby -*-
+# vi: set ft=ruby :
+
+create_table "processed_events", primary_key: ["event_hash", "consumer_key"], options: "ENGINE=InnoDB DEFAULT CHARSET=utf8mb4", collation: "utf8mb4_0900_ai_ci", force: :cascade do |t|
+  t.string "event_hash", null: false, limit: 64
+  t.string "consumer_key", null: false, limit: 64
+  t.datetime "processed_at", precision: 3
+end
