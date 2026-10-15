@@ -73,6 +73,9 @@ type Config struct {
 
 	RabbitMQNotificationQueue      string `envconfig:"RABBITMQ_NOTIFICATION_QUEUE" default:"todo.notification.queue"`
 	RabbitMQNotificationRoutingKey string `envconfig:"RABBITMQ_NOTIFICATION_ROUTING_KEY" default:"todo.assigned"`
+
+	RabbitMQAuditQueue         string `envconfig:"RABBITMQ_AUDIT_QUEUE" default:"todo.audit.queue"`
+	RabbitMQAuditPrefetchCount int    `envconfig:"RABBITMQ_AUDIT_PREFETCH_COUNT" default:"10"`
 }
 
 func New() (*Config, error) {
